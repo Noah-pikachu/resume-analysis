@@ -1,0 +1,40 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment (never commit secrets)
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+coverage.xml
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Node / Nuxt
+node_modules/
+.output/
+.nuxt/
+.nitro/
+dist/
+
+# Local tooling
+.venv/
+*.log
+
+# App data
+backend/uploads/
+
+# Local IDE (optional: remove if you commit shared settings)
+.idea/
