@@ -9,6 +9,8 @@ class CandidateListItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     full_name: str
+    position: Optional[str] = None
+    ic: Optional[str] = None
     email: Optional[str]
     status: str
     created_at: datetime
@@ -26,6 +28,8 @@ class CandidateDetail(BaseModel):
     id: int
     user_id: int
     full_name: str
+    position: Optional[str] = None
+    ic: Optional[str] = None
     email: Optional[str]
     phone: Optional[str]
     raw_file_path: str

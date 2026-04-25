@@ -8,7 +8,7 @@
         <input
           v-model="q"
           class="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-          placeholder="Name or email"
+          placeholder="Name, email, position, or IC"
           @keyup.enter="load"
         />
       </div>
@@ -53,6 +53,8 @@
               />
             </th>
             <th class="py-2 pr-4">Name</th>
+            <th class="py-2 pr-4">Position</th>
+            <!-- <th class="py-2 pr-4">IC</th> -->
             <th class="py-2 pr-4">Status</th>
             <th class="py-2 pr-4">Email</th>
             <th class="py-2 pr-4">Created</th>
@@ -78,6 +80,12 @@
                 >{{ c.full_name || "Unnamed" }}</NuxtLink
               >
             </td>
+            <td class="max-w-[12rem] truncate pr-4 text-slate-600" :title="c.position || undefined">{{
+              c.position || "—"
+            }}</td>
+            <!-- <td class="max-w-[9rem] truncate pr-4 font-mono text-xs text-slate-600" :title="c.ic || undefined">{{
+              c.ic || "—"
+            }}</td> -->
             <td class="pr-4 text-slate-600">{{ c.status }}</td>
             <td class="pr-4 text-slate-600">{{ c.email || "—" }}</td>
             <td class="text-slate-500">
@@ -133,6 +141,8 @@
 type C = {
   id: number;
   full_name: string;
+  position: string | null;
+  ic: string | null;
   email: string | null;
   status: string;
   created_at: string;

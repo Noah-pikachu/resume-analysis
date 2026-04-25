@@ -8,14 +8,12 @@ _BACKEND_ROOT = Path(__file__).resolve().parent.parent
 
 
 def _env_files() -> tuple[str, ...]:
-    """Load repo .env, then optional backend/.env (later overrides)."""
+    """Load <repo>/.env then <backend>/.env (later overrides). Always use absolute paths.
+    Pydantic skips missing files; a relative `.env` fallback breaks when CWD is not the repo.
+    """
     backend = Path(__file__).resolve().parent.parent
     repo = backend.parent
-    out: list[Path] = []
-    for p in (repo / ".env", backend / ".env"):
-        if p.is_file():
-            out.append(p)
-    return tuple(str(p) for p in out) if out else (".env",)
+    return (str(repo / ".env"), str(backend / ".env"))
 
 
 class Settings(BaseSettings):
@@ -36,6 +34,13 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3-flash-preview"
     # Browsers treat localhost vs 127.0.0.1 as different origins; list both.
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    # DSEA credit report (used during analysis if candidate has IC; optional)
+    dsea_credit_enabled: bool = True
+    dsea_credit_report_url: str = ""
+    dsea_platform: str = ""
+    dsea_request_timeout: float = 20.0
+    # Full "Basic <base64>" or raw base64; sent as Authorization on DSEA requests.
+    dsea_authorization: str = ""
 
 
 def env_file_paths() -> tuple[str, ...]:

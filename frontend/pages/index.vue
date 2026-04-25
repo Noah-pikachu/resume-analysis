@@ -35,6 +35,10 @@
           class="font-medium text-indigo-600 hover:underline"
           >{{ c.full_name || "Unnamed" }}</NuxtLink
         >
+        <span
+          v-if="c.position"
+          class="ml-2 text-xs text-slate-600"
+        >· {{ c.position }}</span>
         <span class="ml-2 text-xs text-slate-500">{{ c.status }}</span>
       </li>
     </ul>
@@ -48,7 +52,7 @@
 </template>
 
 <script setup lang="ts">
-type C = { id: number; full_name: string; status: string };
+type C = { id: number; full_name: string; position: string | null; status: string };
 const { get } = useApi();
 const total = ref(0);
 const items = ref<C[]>([]);

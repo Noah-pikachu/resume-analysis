@@ -2,6 +2,32 @@
   <div>
     <h1 class="text-2xl font-semibold text-slate-900">Upload resumes</h1>
     <p class="mt-1 text-sm text-slate-500">PDF or DOCX — processed with Gemini</p>
+    <div class="mt-4 max-w-md">
+      <label class="block text-xs font-medium text-slate-600">Position applied for (optional)</label>
+      <input
+        v-model="positionApply"
+        type="text"
+        class="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+        placeholder="e.g. Senior Software Engineer"
+        :disabled="uploading"
+      />
+      <p class="mt-1 text-xs text-slate-500">Saved on the candidate record; shown in the candidate list.</p>
+    </div>
+    <div class="mt-4 max-w-md">
+      <label class="block text-xs font-medium text-slate-600">IC (optional)</label>
+      <input
+        v-model="icInput"
+        type="text"
+        class="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+        placeholder="e.g. NRIC / MyKad"
+        :disabled="uploading"
+        autocomplete="off"
+        inputmode="numeric"
+        maxlength="12"
+      />
+      <p class="mt-1 text-xs text-slate-500">Optional, but if provided it must be exactly 12 digits.</p>
+      <p v-if="icError" class="mt-1 text-xs text-red-600">{{ icError }}</p>
+    </div>
     <div
       class="mt-6 rounded-lg border-2 border-dashed border-slate-300 bg-slate-50/50 p-8 text-center"
       :class="{ 'pointer-events-none opacity-50': uploading }"
@@ -38,6 +64,32 @@
         @change="onBulk"
       />
     </label>
+    <div v-if="selectedFiles.length" class="mt-4 rounded-md border border-slate-200 bg-white p-3">
+      <p class="text-sm font-medium text-slate-700">
+        {{ selectedFiles.length }} file{{ selectedFiles.length > 1 ? "s" : "" }} selected
+      </p>
+      <p class="mt-1 text-xs text-slate-500 truncate">
+        {{ selectedFiles.map((f) => f.name).join(", ") }}
+      </p>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+          :disabled="uploading"
+          @click="triggerUpload"
+        >
+          Upload selected
+        </button>
+        <button
+          type="button"
+          class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+          :disabled="uploading"
+          @click="clearSelection"
+        >
+          Clear
+        </button>
+      </div>
+    </div>
 
     <!-- Loading progress -->
     <div
@@ -82,9 +134,13 @@
 
 <script setup lang="ts">
 const { upload, uploadBulk } = useApi();
+const positionApply = ref("");
+const icInput = ref("");
 const msg = ref("");
 const err = ref("");
+const icError = ref("");
 const uploading = ref(false);
+const selectedFiles = ref<File[]>([]);
 const uploadStage = ref("");
 const uploadingNames = ref("");
 let stageTimer: ReturnType<typeof setTimeout> | null = null;
@@ -112,26 +168,48 @@ function endUpload() {
 
 function onFile(e: Event) {
   const t = e.target as HTMLInputElement;
-  if (t.files?.[0]) {
-    single(t.files[0]);
+  if (t.files?.length) {
+    selectedFiles.value = Array.from(t.files);
+    msg.value = `${selectedFiles.value.length} file${selectedFiles.value.length > 1 ? "s" : ""} selected. Click "Upload selected" to continue.`;
+    err.value = "";
   }
   t.value = "";
 }
 
 function onDrop(e: DragEvent) {
   e.preventDefault();
-  const f = e.dataTransfer?.files?.[0];
-  if (f) {
-    single(f);
+  if (e.dataTransfer?.files?.length) {
+    selectedFiles.value = Array.from(e.dataTransfer.files);
+    msg.value = `${selectedFiles.value.length} file${selectedFiles.value.length > 1 ? "s" : ""} selected. Click "Upload selected" to continue.`;
+    err.value = "";
   }
 }
 
 function onBulk(e: Event) {
   const t = e.target as HTMLInputElement;
   if (t.files?.length) {
-    bulk(Array.from(t.files));
+    selectedFiles.value = Array.from(t.files);
+    msg.value = `${selectedFiles.value.length} file${selectedFiles.value.length > 1 ? "s" : ""} selected. Click "Upload selected" to continue.`;
+    err.value = "";
   }
   t.value = "";
+}
+
+function clearSelection() {
+  selectedFiles.value = [];
+}
+
+async function triggerUpload() {
+  if (!selectedFiles.value.length) {
+    err.value = "Please select at least one file first.";
+    return;
+  }
+  const files = [...selectedFiles.value];
+  if (files.length === 1) {
+    await single(files[0]);
+  } else {
+    await bulk(files);
+  }
 }
 
 type UploadResult = {
@@ -149,14 +227,40 @@ function parseFailureHint(res: UploadResult): string {
   return "File was read but structured parsing did not complete (check GEMINI_API_KEY, billing/quota, or try again). You can open the candidate from the list to see status.";
 }
 
+function validatedIcOrNull(): string | null {
+  const trimmed = icInput.value.trim();
+  icError.value = "";
+  if (!trimmed) {
+    return null;
+  }
+  if (!/^\d{12}$/.test(trimmed)) {
+    const msg = "IC must be exactly 12 digits (numbers only).";
+    icError.value = msg;
+    err.value = msg;
+    return null;
+  }
+  return trimmed;
+}
+
 async function single(file: File) {
+  err.value = "";
+  const ic = validatedIcOrNull();
+  if (icInput.value.trim() && ic === null) {
+    return;
+  }
   beginUpload(file.name);
   const fd = new FormData();
   fd.append("file", file);
+  if (positionApply.value.trim()) {
+    fd.append("position", positionApply.value.trim());
+  }
+  if (ic) {
+    fd.append("ic", ic);
+  }
   try {
     const res = (await upload("/api/resumes/upload", fd)) as UploadResult;
     if (res.status === "parsed") {
-      msg.value = `Parsed: ${res.full_name || "Candidate"}. Open their profile and click "Run full analysis" to see scores.`;
+      msg.value = `Parsed: ${res.full_name || "Candidate"}. Full analysis is running in the background — open their profile in a few moments for scores, or use Run if you need to refresh.`;
     } else if (res.status === "failed") {
       err.value = `File received but resume parsing failed. ${parseFailureHint(res)}`;
     } else {
@@ -166,6 +270,7 @@ async function single(file: File) {
     err.value = fmtFetchError(e);
   } finally {
     endUpload();
+    selectedFiles.value = [];
   }
 }
 
@@ -185,17 +290,29 @@ function fmtFetchError(e: unknown): string {
 }
 
 async function bulk(files: File[]) {
+  err.value = "";
+  const ic = validatedIcOrNull();
+  if (icInput.value.trim() && ic === null) {
+    return;
+  }
   const label = files.length === 1 ? files[0].name : `${files.length} files`;
   beginUpload(label);
   const fd = new FormData();
   files.forEach((f) => fd.append("files", f));
+  if (positionApply.value.trim()) {
+    fd.append("position", positionApply.value.trim());
+  }
+  if (ic) {
+    fd.append("ic", ic);
+  }
   try {
     const r = await uploadBulk(fd);
-    msg.value = `Batch #${r.batch_id}: ${r.processed} ok, ${r.failed} failed.`;
+    msg.value = `Batch #${r.batch_id}: ${r.processed} ok, ${r.failed} failed. For successful parses, full analysis is running in the background.`;
   } catch (e: unknown) {
     err.value = fmtFetchError(e);
   } finally {
     endUpload();
+    selectedFiles.value = [];
   }
 }
 </script>

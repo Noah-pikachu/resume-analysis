@@ -23,6 +23,10 @@ class Candidate(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
     full_name: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    # Job title / role the candidate is applying for (captured at upload).
+    position: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    # MyKad / NRIC or other id reference (optional; provided at upload).
+    ic: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     raw_file_path: Mapped[str] = mapped_column(String(500), nullable=False)

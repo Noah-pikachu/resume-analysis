@@ -1,7 +1,7 @@
 from math import ceil
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
@@ -9,15 +9,41 @@ from app.database import get_db
 from app.deps import get_current_user
 from app.models import Candidate, CandidateStatus, UploadBatch, UploadBatchStatus, User
 from app.schemas.candidate import CandidateDetail, CandidateListItem
+from app.services.analysis_service import run_full_analysis_background
 from app.services.resume_ingest import parse_and_structurize
 from app.utils.file_handler import save_upload_file
 
 router = APIRouter()
 
 
+def _norm_position(p: Optional[str]) -> Optional[str]:
+    if not p or not str(p).strip():
+        return None
+    return str(p).strip()[:255]
+
+
+def _norm_ic(v: Optional[str]) -> Optional[str]:
+    if not v or not str(v).strip():
+        return None
+    return str(v).strip().replace(" ", "")[:20]
+
+
+def _schedule_full_analysis(
+    background_tasks: BackgroundTasks,
+    user_id: int,
+    candidate: Candidate,
+) -> None:
+    if candidate.status != CandidateStatus.PARSED or not candidate.structured_data:
+        return
+    background_tasks.add_task(run_full_analysis_background, user_id, candidate.id)
+
+
 @router.post("/upload", response_model=CandidateDetail, status_code=201)
 async def upload_resume(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
+    position: Optional[str] = Form(None),
+    ic: Optional[str] = Form(None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Candidate:
@@ -25,6 +51,8 @@ async def upload_resume(
     c = Candidate(
         user_id=current_user.id,
         full_name="",
+        position=_norm_position(position),
+        ic=_norm_ic(ic),
         email=None,
         phone=None,
         raw_file_path=path,
@@ -43,14 +71,18 @@ async def upload_resume(
             c.status = CandidateStatus.FAILED
             db.commit()
     db.refresh(c)
+    _schedule_full_analysis(background_tasks, current_user.id, c)
     return c
 
 
 @router.post("/upload-bulk", response_model=dict, status_code=201)
 async def upload_bulk(
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     files: list[UploadFile] = File(...),
+    position: Optional[str] = Form(None),
+    ic: Optional[str] = Form(None),
 ) -> dict:
     if not files:
         raise HTTPException(400, "No files")
@@ -65,6 +97,8 @@ async def upload_bulk(
     db.commit()
     db.refresh(b)
 
+    pos_bulk = _norm_position(position)
+    ic_bulk = _norm_ic(ic)
     for f in files:
         try:
             path, _n = await save_upload_file(f)
@@ -74,6 +108,8 @@ async def upload_bulk(
         c = Candidate(
             user_id=current_user.id,
             full_name="",
+            position=pos_bulk,
+            ic=ic_bulk,
             email=None,
             phone=None,
             raw_file_path=path,
@@ -93,6 +129,8 @@ async def upload_bulk(
         else:
             b.processed += 1
             db.commit()
+            db.refresh(c)
+            _schedule_full_analysis(background_tasks, current_user.id, c)
     if b.failed == 0:
         b.status = UploadBatchStatus.COMPLETED
     else:
@@ -123,6 +161,8 @@ def list_resumes(
             or_(
                 func.lower(Candidate.full_name).like(s),
                 func.lower(func.coalesce(Candidate.email, "")).like(s),
+                func.lower(func.coalesce(Candidate.position, "")).like(s),
+                func.lower(func.coalesce(Candidate.ic, "")).like(s),
             )
         )
     if status:

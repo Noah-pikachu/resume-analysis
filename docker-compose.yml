@@ -33,6 +33,9 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-1.5-flash}
       CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      DSEA_AUTHORIZATION: ${DSEA_AUTHORIZATION:-}
+      DSEA_CREDIT_ENABLED: ${DSEA_CREDIT_ENABLED:-true}
+      DSEA_CREDIT_REPORT_URL: ${DSEA_CREDIT_REPORT_URL:-}
     depends_on:
       db:
         condition: service_healthy
